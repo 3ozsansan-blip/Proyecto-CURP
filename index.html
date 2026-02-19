@@ -1,0 +1,254 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <title>Registro por CURP</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <style>
+    :root {
+      --ok: #0a7d10;   /* verde éxito */
+      --err: #b00020;  /* rojo error */
+      --txt: #202124;
+      --muted: #666;
+      --bd: #ddd;
+      --primary: #1f6feb; /* azul botón */
+      --card: #fafafa;
+    }
+    * { box-sizing: border-box; }
+    body { font-family: system-ui, Arial, sans-serif; color: var(--txt); margin: 2rem; line-height: 1.35; }
+    h1, h2 { margin: 0 0 .75rem 0; }
+    p { margin: .5rem 0; }
+    form, .panel {
+      max-width: 640px;
+      padding: 1rem 1.25rem;
+      border: 1px solid var(--bd);
+      border-radius: 10px;
+      background: #fff;
+      box-shadow: 0 2px 8px rgba(0,0,0,.04);
+      margin: 0 0 1.5rem 0;
+    }
+    label { display: block; margin: .6rem 0 .25rem; font-weight: 600; }
+    input, select {
+      width: 100%;
+      padding: .65rem .75rem;
+      border: 1px solid var(--bd);
+      border-radius: 8px;
+      font-size: 16px;
+      outline: none;
+    }
+    input:focus, select:focus { border-color: #9db9ff; box-shadow: 0 0 0 3px rgba(31,111,235,.15); }
+    .row { display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; }
+    @media (max-width: 640px) { .row { grid-template-columns: 1fr; } }
+    button {
+      padding: .6rem 1rem;
+      cursor: pointer;
+      border: none;
+      border-radius: 8px;
+      background: var(--primary);
+      color: #fff;
+      font-weight: 600;
+    }
+    button:disabled { opacity: .6; cursor: not-allowed; }
+    .ok { color: var(--ok); margin-top: .5rem; }
+    .err { color: var(--err); margin-top: .5rem; }
+    .muted { color: var(--muted); font-size: .95rem; }
+    .section-title { margin: 1.75rem 0 .5rem; }
+    .card {
+      background: var(--card);
+      padding: .8rem .9rem;
+      border-radius: 8px;
+      border: 1px solid #eee;
+    }
+    .stack { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; }
+    code { background: #f4f6f8; padding: .1rem .3rem; border-radius: 4px; }
+    .grid-gap { display: grid; gap: .6rem; }
+  </style>
+</head>
+<body>
+  <h1>Formulario de Registro</h1>
+  <p class="muted">
+    Durante pruebas locales usa <code>http://localhost:5000</code>.  
+    Con ngrok, cambia por la URL <strong>HTTPS</strong> que te genere (ej. <code>https://abcd-xx.ngrok.io</code>).
+  </p>
+
+  <!-- ⚙️ CONFIGURA AQUÍ LA URL DEL BACKEND -->
+  <script>
+    // 🔁 MODO LOCAL (ajusta el puerto si cambiaste app.py)
+    const BACKEND_URL = "http://localhost:5000";
+
+    // 🔒 Cuando publiques en GitHub Pages + ngrok, reemplaza por la URL HTTPS de ngrok:
+    // const BACKEND_URL = "https://TU_SUBDOMINIO.ngrok.io";
+  </script>
+
+  <!-- ==================== GUARDAR REGISTRO ==================== -->
+  <form id="formRegistro" novalidate>
+    <div class="row">
+      <div>
+        <label for="nombre">Nombre completo</label>
+        <input id="nombre" name="nombre" type="text" required placeholder="Ej. Juan Pérez" />
+      </div>
+      <div>
+        <label for="edad">Edad</label>
+        <input id="edad" name="edad" type="number" min="1" max="120" required placeholder="Ej. 35" />
+      </div>
+    </div>
+
+    <div class="row">
+      <div>
+        <label for="sexo">Sexo</label>
+        <select id="sexo" name="sexo" required>
+          <option value="" disabled selected>Selecciona…</option>
+          <option value="H">Hombre</option>
+          <option value="M">Mujer</option>
+        </select>
+      </div>
+      <div>
+        <label for="curp">CURP</label>
+        <input id="curp" name="curp" type="text" maxlength="18" required placeholder="Ej. TEST900101HDFABC01" />
+      </div>
+    </div>
+
+    <div class="stack">
+      <button type="submit" id="btnGuardar">Guardar</button>
+      <span class="muted">El CURP debe tener 18 caracteres con formato válido.</span>
+    </div>
+    <div id="msgRegistro"></div>
+  </form>
+
+  <!-- ==================== CONSULTAR ÚLTIMO REGISTRO POR CURP ==================== -->
+  <h2 class="section-title">Consulta por CURP (último registro)</h2>
+  <div class="panel grid-gap">
+    <label for="curpBuscar">CURP a buscar</label>
+    <div class="stack">
+      <input id="curpBuscar" type="text" maxlength="18" placeholder="Ingresa CURP a buscar" style="flex:1; min-width: 220px;" />
+      <button id="btnBuscar">Buscar</button>
+    </div>
+    <div id="resultadoConsulta"></div>
+  </div>
+
+  <p class="muted">
+    Nota: El backend está preparado para aceptar múltiples registros por el mismo CURP y la consulta devuelve
+    el <strong>más reciente</strong>.
+  </p>
+
+  <script>
+    // ========= Utilidades =========
+    function validaCURP(curp) {
+      return /^[A-Z]{4}\d{6}[HM][A-Z]{5}[A-Z0-9]{2}$/.test((curp || "").toUpperCase());
+    }
+
+    // ========= Guardar =========
+    const form = document.getElementById("formRegistro");
+    const btnGuardar = document.getElementById("btnGuardar");
+    const msgRegistro = document.getElementById("msgRegistro");
+
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      msgRegistro.textContent = "";
+      msgRegistro.className = "";
+
+      const payload = {
+        nombre: document.getElementById("nombre").value.trim(),
+        edad: document.getElementById("edad").value.trim(),
+        sexo: document.getElementById("sexo").value,
+        curp: document.getElementById("curp").value.trim().toUpperCase()
+      };
+
+      // Validaciones mínimas
+      if (!payload.nombre) { msgRegistro.textContent = "Falta el nombre."; msgRegistro.className = "err"; return; }
+      if (!payload.edad)   { msgRegistro.textContent = "Falta la edad."; msgRegistro.className = "err"; return; }
+      if (!payload.sexo)   { msgRegistro.textContent = "Falta el sexo."; msgRegistro.className = "err"; return; }
+      if (!validaCURP(payload.curp)) { msgRegistro.textContent = "CURP con formato inválido."; msgRegistro.className = "err"; return; }
+
+      try {
+        btnGuardar.disabled = true;
+
+        const res = await fetch(`${BACKEND_URL}/api/registro`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+
+        let data = null;
+        try { data = await res.json(); } catch (_) { /* no-op */ }
+
+        if (res.ok) {
+          msgRegistro.textContent = (data && data.mensaje) ? data.mensaje : "Registro guardado con éxito.";
+          msgRegistro.className = "ok";
+          form.reset();
+        } else {
+          msgRegistro.textContent = (data && data.error) ? data.error : `Error ${res.status} al guardar.`;
+          msgRegistro.className = "err";
+        }
+      } catch (err) {
+        console.error("Error de red/fetch (guardar):", err);
+        msgRegistro.textContent = "No se pudo conectar con el servidor. Verifica BACKEND_URL, ngrok y que el backend esté corriendo.";
+        msgRegistro.className = "err";
+      } finally {
+        btnGuardar.disabled = false;
+      }
+    });
+
+    // ========= Consultar (con manejo anti-undefined) =========
+    const btnBuscar = document.getElementById("btnBuscar");
+    const resultadoConsulta = document.getElementById("resultadoConsulta");
+
+    btnBuscar.addEventListener("click", async () => {
+      resultadoConsulta.textContent = "";
+      resultadoConsulta.className = "";
+
+      const curp = (document.getElementById("curpBuscar").value || "").trim().toUpperCase();
+      if (!validaCURP(curp)) {
+        resultadoConsulta.textContent = "CURP con formato inválido.";
+        resultadoConsulta.className = "err";
+        return;
+      }
+
+      try {
+        const url = `${BACKEND_URL}/api/registro?curp=${encodeURIComponent(curp)}`;
+        const res = await fetch(url);
+
+        // Intentar parsear JSON
+        let data = null;
+        try {
+          data = await res.json();
+        } catch (e) {
+          console.error("No se pudo parsear JSON:", e);
+          resultadoConsulta.textContent = "Respuesta del servidor no es JSON válido.";
+          resultadoConsulta.className = "err";
+          return;
+        }
+
+        // Si la respuesta NO es OK, mostrar el error del backend (si lo hay)
+        if (!res.ok) {
+          const msg = (data && data.error) ? data.error : `Error ${res.status}`;
+          resultadoConsulta.textContent = msg;
+          resultadoConsulta.className = "err";
+          return;
+        }
+
+        // Evitar 'undefined' con valores por defecto
+        const nombre = (data && typeof data.nombre !== "undefined") ? data.nombre : "(sin nombre)";
+        const edad   = (data && typeof data.edad   !== "undefined") ? data.edad   : "(sin edad)";
+        const sexo   = (data && typeof data.sexo   !== "undefined") ? data.sexo   : "(sin sexo)";
+        const curpR  = (data && typeof data.curp   !== "undefined") ? data.curp   : curp;
+        const fecha  = (data && data.created_at) ? `<br /><strong>Fecha registro:</strong> ${data.created_at}` : "";
+
+        resultadoConsulta.innerHTML = `
+          <div class="card">
+            <strong>Nombre:</strong> ${nombre}<br />
+            <strong>Edad:</strong> ${edad}<br />
+            <strong>Sexo:</strong> ${sexo}<br />
+            <strong>CURP:</strong> ${curpR}
+            ${fecha}
+          </div>
+        `;
+      } catch (err) {
+        console.error("Error de red/fetch (consulta):", err);
+        resultadoConsulta.textContent = "No se pudo conectar con el servidor. Verifica BACKEND_URL, ngrok y que el backend esté corriendo.";
+        resultadoConsulta.className = "err";
+      }
+    });
+  </script>
+</body>
+</html>
